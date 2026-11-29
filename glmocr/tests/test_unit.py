@@ -1,6 +1,7 @@
 """Unit tests for glmocr (no external services required)."""
 
 import json
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -384,6 +385,47 @@ class TestPageLoader:
         pdf_uri = f"file://{sample_pdf.resolve()}"
         pages = loader.load_pages(pdf_uri)
         assert len(pages) >= 1
+
+    def test_pageloader_load_pdf_via_percent_encoded_file_uri(self, tmp_path):
+        """file:// URIs from Path.as_uri() load (spaces are %-encoded)."""
+        import fitz
+
+        from glmocr.config import PageLoaderConfig
+        from glmocr.dataloader import PageLoader
+
+        pdf_path = tmp_path / "my doc ü.pdf"
+        doc = fitz.open()
+        doc.new_page().insert_text((72, 72), "hello")
+        doc.save(str(pdf_path))
+        doc.close()
+
+        loader = PageLoader(PageLoaderConfig())
+        pages = loader.load_pages(pdf_path.as_uri())
+        assert len(pages) == 1
+
+    def test_pageloader_load_image_via_percent_encoded_file_uri(self, tmp_path):
+        """Image file:// URIs from Path.as_uri() load."""
+        from PIL import Image
+
+        from glmocr.config import PageLoaderConfig
+        from glmocr.dataloader import PageLoader
+
+        image_path = tmp_path / "my image ü.png"
+        Image.new("RGB", (20, 20), "white").save(str(image_path))
+
+        loader = PageLoader(PageLoaderConfig())
+        pages = loader.load_pages(image_path.as_uri())
+        assert len(pages) == 1
+
+    def test_file_uri_to_path_decodes_and_handles_localhost(self):
+        from glmocr.dataloader.page_loader import _file_uri_to_path
+
+        expected = os.path.normpath(os.path.join(os.sep, "tmp", "a b.pdf"))
+        assert os.path.normpath(_file_uri_to_path("file:///tmp/a%20b.pdf")) == expected
+        assert (
+            os.path.normpath(_file_uri_to_path("file://localhost/tmp/a%20b.pdf"))
+            == expected
+        )
 
     def test_iter_pages_with_unit_indices_pdf_and_multi_source(self):
         """Streaming: pages yielded incrementally; unit indices correct for multi-source."""
