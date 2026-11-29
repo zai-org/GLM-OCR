@@ -18,6 +18,8 @@ import base64
 import time
 from io import BytesIO
 from typing import TYPE_CHECKING, Dict, Any, List, Optional, Tuple, Union
+from urllib.parse import unquote, urlparse
+from urllib.request import url2pathname
 
 from PIL import Image
 
@@ -35,6 +37,22 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 profiler = get_profiler(__name__)
+
+
+def _file_uri_to_path(uri: str) -> str:
+    """Convert a ``file://`` URI to a local filesystem path.
+
+    Handles percent-encoded characters (e.g. spaces), Windows drive letters,
+    ``localhost`` and remote (UNC) hosts.
+    """
+    rest = uri[len("file://") :]
+    # Non-standard but common on Windows: ``file://C:\path`` / ``file://C:/path``
+    if len(rest) > 2 and rest[0].isalpha() and rest[1] == ":" and rest[2] in "/\\":
+        return unquote(rest)
+    parsed = urlparse(uri)
+    if parsed.netloc and parsed.netloc.lower() != "localhost":
+        return unquote(f"//{parsed.netloc}{parsed.path}")
+    return url2pathname(parsed.path)
 
 
 class PageLoader:
@@ -174,7 +192,7 @@ class PageLoader:
             return
 
         if source.startswith("file://"):
-            file_path = source[7:]
+            file_path = _file_uri_to_path(source)
         else:
             file_path = source
 
@@ -247,7 +265,7 @@ class PageLoader:
             return [Image.open(BytesIO(source))]
 
         if source.startswith("file://"):
-            file_path = source[7:]
+            file_path = _file_uri_to_path(source)
         else:
             file_path = source
 
@@ -268,7 +286,7 @@ class PageLoader:
                 return Image.open(BytesIO(image_data))
 
             elif source.startswith("file://"):
-                return Image.open(source[7:])
+                return Image.open(_file_uri_to_path(source))
 
             # Local file
             elif os.path.isfile(source):
