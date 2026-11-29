@@ -39,6 +39,30 @@ class TestConfig:
         assert layout.id2label
 
 
+class TestCLIInputDiscovery:
+    @pytest.mark.parametrize("name", ["scan.pdf", "scan.PDF", "scan.PdF"])
+    def test_directory_finds_supported_files_with_any_suffix_case(self, tmp_path, name):
+        from glmocr.cli import load_image_paths
+
+        nested = tmp_path / "nested"
+        nested.mkdir()
+        image = nested / name
+        image.touch()
+
+        assert load_image_paths(str(tmp_path)) == ([str(image)], str(tmp_path))
+
+    def test_directory_ignores_non_files_and_unsupported_suffixes(self, tmp_path):
+        from glmocr.cli import load_image_paths
+
+        nested = tmp_path / "folder.jpg"
+        nested.mkdir()
+        image = nested / "image.png"
+        image.touch()
+        (tmp_path / "notes.txt").touch()
+
+        assert load_image_paths(str(tmp_path)) == ([str(image)], str(tmp_path))
+
+
 class TestLayoutDeviceUnit:
     """Unit tests for layout device selection and config plumbing (mocked)."""
 

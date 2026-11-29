@@ -65,20 +65,11 @@ def load_image_paths(input_path: str) -> Tuple[List[str], Optional[str]]:
         return [str(path.absolute())], None
 
     if path.is_dir():
-        seen: set = set()
-        image_paths: List[str] = []
-        for ext in ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.gif", "*.webp", "*.pdf"]:
-            for p in path.rglob(ext):
-                abs_p = str(p.absolute())
-                if abs_p not in seen:
-                    seen.add(abs_p)
-                    image_paths.append(abs_p)
-            for p in path.rglob(ext.upper()):
-                abs_p = str(p.absolute())
-                if abs_p not in seen:
-                    seen.add(abs_p)
-                    image_paths.append(abs_p)
-        image_paths.sort()
+        image_paths = sorted(
+            str(entry.absolute())
+            for entry in path.rglob("*")
+            if entry.suffix.lower() in _SUPPORTED_SUFFIXES and entry.is_file()
+        )
         if not image_paths:
             raise ValueError(
                 f"Cannot find image or PDF files in directory: {input_path}"
