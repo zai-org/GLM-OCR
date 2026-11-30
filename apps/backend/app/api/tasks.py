@@ -21,6 +21,7 @@ from app.utils.task_images import (
     image_id_from_path,
     read_task_image,
 )
+from app.utils.url_security import UnsafeUrlError, validate_custom_url
 
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -43,7 +44,7 @@ async def submit_task(
 
     - **file**: 上传文件
     - **processing_mode**: 处理模式，默认pipeline
-    - **priority**: 优先级 (1=低, 2=正常, 3=高, 4=紧急)
+    - **priority**: 优先级 (1=低,2=正常,3=高,4=紧急)
     - **ocr_config**: OCR配置（JSON字符串，可选）
     - **output_format**: 输出格式，默认markdown
     - **retry_config**: 重试配置（JSON字符串，可选）
@@ -55,8 +56,18 @@ async def submit_task(
 
         parsed_ocr_config = None
         # 解析配置
-        if custom_url is not None :
-            parsed_ocr_config = {"custom_url":custom_url}
+        if custom_url is not None and custom_url.strip():
+            # custom_url 由请求方提供，后端会拿它去发起出站请求，
+            # 因此必须在落盘和入队之前校验，避免把服务端当成内网代理（SSRF）。
+            try:
+                custom_url = validate_custom_url(
+                    custom_url, allow_private=settings.ALLOW_PRIVATE_OCR_URL
+                )
+            except UnsafeUrlError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+                ) from e
+            parsed_ocr_config = {"custom_url": custom_url}
 
         # 保存文件
         save_dir = str(Path(settings.OUTPUT_DIR) / task_id)
@@ -97,6 +108,8 @@ async def submit_task(
             message="Task submitted successfully",
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to submit task: {e}")
         raise HTTPException(
