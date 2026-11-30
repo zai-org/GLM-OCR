@@ -24,6 +24,34 @@ class TestConfig:
         cfg = load_config().to_dict()
         assert isinstance(cfg, dict)
 
+    @pytest.mark.parametrize("render", [repr, str])
+    def test_config_display_omits_api_keys_and_custom_headers(self, render):
+        from glmocr.config import GlmOcrConfig
+
+        hosted_key = "synthetic-hosted-value"
+        local_key = "synthetic-local-value"
+        headers = {"X-Example": "synthetic-header-value"}
+        cfg = GlmOcrConfig.model_validate(
+            {
+                "pipeline": {
+                    "maas": {"api_key": hosted_key},
+                    "ocr_api": {"api_key": local_key, "headers": headers},
+                }
+            }
+        )
+
+        for model in (cfg, cfg.pipeline.maas, cfg.pipeline.ocr_api):
+            display = render(model)
+            assert all(
+                value not in display
+                for value in (hosted_key, local_key, *headers.values())
+            )
+
+        pipeline = cfg.to_dict()["pipeline"]
+        assert pipeline["maas"]["api_key"] == hosted_key
+        assert pipeline["ocr_api"]["api_key"] == local_key
+        assert pipeline["ocr_api"]["headers"] == headers
+
     def test_selfhosted_layout_defaults_are_publicly_configured(self):
         """Self-hosted config loads packaged layout defaults."""
         from glmocr.config import load_config
