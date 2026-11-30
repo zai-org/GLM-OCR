@@ -79,11 +79,11 @@ class OCRApiConfig(_BaseConfig):
     api_scheme: Optional[str] = None
     api_path: str = "/v1/chat/completions"
     api_url: Optional[str] = None
-    api_key: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, repr=False)
 
     # Model name included in API requests (required by Ollama/MLX).
     model: Optional[str] = None
-    headers: Dict[str, str] = Field(default_factory=dict)
+    headers: Dict[str, str] = Field(default_factory=dict, repr=False)
     verify_ssl: bool = False
 
     # API mode: "openai" (default) or "ollama_generate"
@@ -125,7 +125,7 @@ class MaaSApiConfig(_BaseConfig):
     model: str = "glm-ocr"
 
     # API key (required for MaaS mode)
-    api_key: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, repr=False)
 
     # SSL verification
     verify_ssl: bool = True
