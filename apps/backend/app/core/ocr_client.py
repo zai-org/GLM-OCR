@@ -6,6 +6,7 @@ import httpx
 import base64
 from app.utils.config import settings
 from app.utils.logger import logger
+from app.utils.url_security import validate_custom_url
 class ServiceRequestError(Exception):
     """服务请求错误"""
 
@@ -78,12 +79,18 @@ class LayoutAndOCRClient:
             service_url: 服务URL。如果为None，则从配置加载。
             timeout: 请求超时时间（秒）
         """
-        self.service_url = service_url or getattr(settings, "layout_ocr_url", None)
+        self.service_url = service_url or getattr(settings, "LAYOUT_OCR_URL", None) or getattr(
+            settings, "layout_ocr_url", None
+        )
         if not self.service_url:
             # 默认配置
             self.service_url = "http://localhost:5002/glmocr/parse"
 
         self.timeout = timeout
+        # 默认校验证书；自签名证书的内网部署可显式关闭
+        self.verify_ssl = bool(getattr(settings, "LAYOUT_OCR_VERIFY_SSL", True))
+        # 与 API 层保持同一开关：只有部署方显式开启时才允许内网目标
+        self.allow_private_url = bool(getattr(settings, "ALLOW_PRIVATE_OCR_URL", False))
         self.async_headers = {"Content-Type": "application/json"}
 
     def _encode_image_to_base64(self, image_path: str) -> str:
@@ -181,7 +188,13 @@ class LayoutAndOCRClient:
             ServiceRequestError: 如果请求失败
             ServiceResponseError: 如果服务返回错误响应
         """
-        url = custom_url if custom_url is not None else self.service_url
+        if custom_url is not None:
+            # 二次校验：即使绕过上传接口直接调用客户端，也不会被引到内网地址。
+            url = validate_custom_url(
+                custom_url, allow_private=self.allow_private_url
+            )
+        else:
+            url = self.service_url
         # 统一处理为列表
         if isinstance(image_paths, str):
             image_paths = [image_paths]
@@ -195,7 +208,9 @@ class LayoutAndOCRClient:
 
         try:
             async with httpx.AsyncClient(
-                headers=self.async_headers, timeout=self.timeout, verify=False
+                headers=self.async_headers,
+                timeout=self.timeout,
+                verify=self.verify_ssl,
             ) as client:
                 response = await client.post(url, json=payload)
 
@@ -213,7 +228,7 @@ class LayoutAndOCRClient:
                                 all_results = content
                             else:
                                 all_results = json.loads(content)
-                                
+
                             # 验证返回格式
                             if not isinstance(all_results, list):
                                 raise ValueError("响应格式错误：期望返回列表")
