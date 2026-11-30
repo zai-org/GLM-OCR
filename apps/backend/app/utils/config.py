@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     # 上传接口允许请求方自带 custom_url 指定 OCR 服务地址，该地址由请求方控制，
     # 默认只允许公网目标；私有化部署把服务放在内网时，再显式打开下面的开关。
     ALLOW_PRIVATE_OCR_URL: bool = False
+    # 默认校验证书；自签名证书的内网部署可显式关闭（LAYOUT_OCR_VERIFY_SSL=false）。
+    LAYOUT_OCR_VERIFY_SSL: bool = True
 
     # Worker配置
     RUN_WORKERS: bool = True
