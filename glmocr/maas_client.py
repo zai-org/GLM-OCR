@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 import requests
 from requests.adapters import HTTPAdapter
 
-from glmocr.utils.logging import get_logger, get_profiler
+from glmocr.utils.logging import endpoint_origin_for_log, get_logger, get_profiler
 
 if TYPE_CHECKING:
     from glmocr.config import MaaSApiConfig
@@ -156,7 +156,9 @@ class MaaSClient:
         """Initialize the HTTP session."""
         if self._session is None:
             self._session = self._make_session()
-        logger.debug("MaaS client initialized for %s", self.api_url)
+        logger.debug(
+            "MaaS client initialized for %s", endpoint_origin_for_log(self.api_url)
+        )
 
     def stop(self):
         """Close the HTTP session."""
