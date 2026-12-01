@@ -23,6 +23,7 @@ import time
 from contextlib import contextmanager
 from functools import wraps
 from typing import Callable, Optional
+from urllib.parse import urlsplit
 
 # Package-level logger
 _PACKAGE_LOGGER_NAME = "glmocr"
@@ -31,6 +32,21 @@ _configured_source: Optional[str] = None  # "auto" | "explicit" | None
 # Default format
 _INFO_FORMAT = "%(message)s"
 _DEBUG_FORMAT = "[%(levelname)s] %(name)s: %(message)s"
+
+
+def endpoint_origin_for_log(url: str) -> str:
+    """Display an HTTP endpoint's origin without user info, path, or query."""
+    try:
+        parts = urlsplit(url)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return "configured endpoint"
+    if parts.scheme not in ("http", "https") or not host:
+        return "configured endpoint"
+    if ":" in host:
+        host = f"[{host}]"
+    authority = host if port is None else f"{host}:{port}"
+    return f"{parts.scheme}://{authority}"
 
 
 class ProfileLogger:

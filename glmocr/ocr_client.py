@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 import requests
 from requests.adapters import HTTPAdapter
 
-from glmocr.utils.logging import get_logger, get_profiler
+from glmocr.utils.logging import endpoint_origin_for_log, get_logger, get_profiler
 
 if TYPE_CHECKING:
     from glmocr.config import OCRApiConfig
@@ -116,7 +116,10 @@ class OCRClient:
 
     def start(self):
         """Check whether the remote API service is available."""
-        logger.debug("Connecting to remote API server at %s...", self.api_url)
+        logger.debug(
+            "Connecting to remote API server at %s...",
+            endpoint_origin_for_log(self.api_url),
+        )
         self.connect()
         logger.debug("Successfully connected to remote API server!")
 
@@ -174,6 +177,7 @@ class OCRClient:
 
     def connect(self):
         """Wait until the remote API service becomes available."""
+        origin = endpoint_origin_for_log(self.api_url)
         start_time = time.time()
         check_interval = 10
 
@@ -227,7 +231,7 @@ class OCRClient:
                             if response.status_code == 200:
                                 logger.debug(
                                     "Successfully connected to API server at %s",
-                                    self.api_url,
+                                    origin,
                                 )
                                 if not self.model:
                                     self.model = "default"
@@ -237,8 +241,10 @@ class OCRClient:
                                     "API server returned status code: %s",
                                     response.status_code,
                                 )
-                        except requests.exceptions.RequestException as e:
-                            logger.debug("Failed to connect to API: %s", e)
+                        except requests.exceptions.RequestException as exc:
+                            logger.debug(
+                                "Failed to connect to API: %s", type(exc).__name__
+                            )
                         except Exception:
                             logger.debug("Unexpected error during connection test")
             except Exception:
@@ -252,7 +258,7 @@ class OCRClient:
             time.sleep(check_interval)
 
         raise TimeoutError(
-            f"Failed to connect to API server at {self.api_url} within {self.connect_timeout} seconds"
+            f"Failed to connect to API server at {origin} within {self.connect_timeout} seconds"
         )
 
     def process(self, request_data: Dict) -> Tuple[Dict, int]:

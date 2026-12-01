@@ -1,6 +1,7 @@
 """Unit tests for glmocr (no external services required)."""
 
 import json
+import logging
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -1991,6 +1992,70 @@ class TestOCRClientConnectOllama:
         assert "messages" in sent_data
         assert sent_data["model"] == "my-model"
         assert sent_data["max_tokens"] == 10
+
+
+class TestClientEndpointDiagnostics:
+    def test_startup_reports_only_the_endpoint_origin(self, caplog, monkeypatch):
+        from glmocr.config import MaaSApiConfig, OCRApiConfig
+        from glmocr.maas_client import MaaSClient
+        from glmocr.ocr_client import OCRClient
+
+        monkeypatch.setattr(logging.getLogger("glmocr"), "propagate", True)
+        origin = "https://[::1]:8300"
+        endpoint = "https://demo-user:demo-pass@[::1]:8300/path?tag=demo-value#fragment"
+        with (
+            patch("glmocr.ocr_client.socket.socket") as socket,
+            patch("glmocr.ocr_client.requests.post") as post,
+            caplog.at_level(logging.DEBUG, logger="glmocr"),
+        ):
+            socket.return_value.__enter__.return_value.connect_ex.return_value = 0
+            post.return_value.status_code = 200
+            ocr_client = OCRClient(OCRApiConfig(api_url=endpoint))
+            maas_client = MaaSClient(MaaSApiConfig(api_url=endpoint, api_key="demo"))
+            try:
+                ocr_client.start()
+                maas_client.start()
+            finally:
+                ocr_client.stop()
+                maas_client.stop()
+
+        assert post.call_args.args[0] == endpoint
+        assert f"Connecting to remote API server at {origin}..." in caplog.messages
+        assert f"Successfully connected to API server at {origin}" in caplog.messages
+        assert f"MaaS client initialized for {origin}" in caplog.messages
+        assert all(
+            part not in caplog.text for part in ("demo-user", "demo-pass", "demo-value")
+        )
+
+    def test_preflight_timeout_omits_the_http_exception_details(
+        self, caplog, monkeypatch
+    ):
+        from requests.exceptions import ConnectionError
+
+        from glmocr.config import OCRApiConfig
+        from glmocr.ocr_client import OCRClient
+
+        monkeypatch.setattr(logging.getLogger("glmocr"), "propagate", True)
+        endpoint = "https://example.invalid/private?tag=demo-value"
+        client = OCRClient(OCRApiConfig(api_url=endpoint, connect_timeout=1))
+        with (
+            patch("glmocr.ocr_client.socket.socket") as socket,
+            patch(
+                "glmocr.ocr_client.requests.post", side_effect=ConnectionError(endpoint)
+            ),
+            patch("glmocr.ocr_client.time") as clock,
+            caplog.at_level(logging.DEBUG, logger="glmocr"),
+            pytest.raises(TimeoutError) as error,
+        ):
+            socket.return_value.__enter__.return_value.connect_ex.return_value = 0
+            clock.time.side_effect = [0, 0, 1, 1]
+            client.connect()
+
+        assert "Failed to connect to API: ConnectionError" in caplog.messages
+        assert "demo-value" not in caplog.text
+        assert str(error.value) == (
+            "Failed to connect to API server at https://example.invalid within 1 seconds"
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════
