@@ -218,14 +218,14 @@ def apply_layout_postprocess(
         polygon_points = result.get("polygon_points", [])
         img_size = img_sizes[img_idx]  # (width, height)
 
-        # Build intermediate format: [cls_id, score, x1, y1, x2, y2, order]
+        # Keep the detection index alongside each box so filters and sorting also track its mask.
         boxes_with_order = []
         for i in range(len(scores)):
             cls_id = int(labels[i])
             score = float(scores[i])
             x1, y1, x2, y2 = boxes[i]
             order = int(order_seq[i])
-            boxes_with_order.append([cls_id, score, x1, y1, x2, y2, order])
+            boxes_with_order.append([cls_id, score, x1, y1, x2, y2, order, i])
 
         if len(boxes_with_order) == 0:
             paddle_format_results.append([])
@@ -351,7 +351,7 @@ def apply_layout_postprocess(
         # Convert to PaddleOCR format
         img_width, img_height = img_size
         image_results = []
-        for i, box_data in enumerate(boxes_array):
+        for box_data in boxes_array:
             cls_id = int(box_data[0])
             score = float(box_data[1])
             x1, y1, x2, y2 = box_data[2:6]
@@ -368,18 +368,12 @@ def apply_layout_postprocess(
             if x1 >= x2 or y1 >= y2:
                 continue
 
-            # Since we may have filtered boxes, we need to match by coordinates
-            poly = None
-            if len(polygon_points) > 0:
-                # Try to find matching polygon by comparing coordinates
-                for orig_idx in range(len(boxes)):
-                    if np.allclose(boxes[orig_idx], box_data[2:6], atol=1.0):
-                        if orig_idx < len(polygon_points):
-                            candidate_poly = polygon_points[orig_idx]
-                            # Some detectors may return None for missing polygons
-                            if candidate_poly is not None:
-                                poly = candidate_poly.astype(np.float32)
-                        break
+            detection_idx = int(box_data[7])
+            poly = (
+                polygon_points[detection_idx]
+                if detection_idx < len(polygon_points)
+                else None
+            )
 
             if poly is None:
                 # Fallback: convert box to 4-point polygon
@@ -387,7 +381,8 @@ def apply_layout_postprocess(
                     [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.float32
                 )
             else:
-                # Clamp polygon points to image boundaries
+                # Clamp a copy so post-processing leaves the detector output intact.
+                poly = poly.astype(np.float32)
                 poly[:, 0] = np.clip(poly[:, 0], 0, img_width)
                 poly[:, 1] = np.clip(poly[:, 1], 0, img_height)
 
