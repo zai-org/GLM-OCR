@@ -493,6 +493,36 @@ class TestParseResult:
 class TestUtils:
     """Tests for utility functions."""
 
+    @pytest.mark.parametrize("unclip_ratio", [None, (1.5, 1.5)])
+    def test_polygons_follow_detections_through_nms_sort_and_unclip(self, unclip_ratio):
+        import numpy as np
+
+        from glmocr.utils.layout_postprocess_utils import apply_layout_postprocess
+
+        torch = pytest.importorskip("torch")
+        # The low-score and high-score boxes are less than one pixel apart, but the
+        # detector returned different masks. NMS keeps only the high-score box.
+        discarded = np.array([[10, 10], [30, 10], [26, 24], [10, 30]], dtype=np.float32)
+        survivor = np.array([[14, 16], [30, 10], [30, 30], [10, 30]], dtype=np.float32)
+        detections = {
+            "labels": torch.tensor([0, 0, 0]),
+            "scores": torch.tensor([0.5, 0.7, 0.9]),
+            "boxes": torch.tensor(
+                [[10, 10, 30, 30], [40, 50, 60, 70], [10.5, 10, 30.5, 30]]
+            ),
+            "order_seq": torch.tensor([1, 1, 2]),
+            "polygon_points": [discarded, None, survivor],
+        }
+        (result,) = apply_layout_postprocess(
+            [detections], {0: "text"}, [(100, 100)], layout_unclip_ratio=unclip_ratio
+        )
+        assert [item["score"] for item in result] == pytest.approx([0.7, 0.9])
+        np.testing.assert_array_equal(result[1]["polygon_points"], survivor)
+        x1, y1, x2, y2 = result[0]["coordinate"]
+        np.testing.assert_array_equal(
+            result[0]["polygon_points"], [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+        )
+
     def test_image_utils_crop_image_region(self):
         """crop_image_region exists."""
         from glmocr.utils.image_utils import crop_image_region
