@@ -1960,9 +1960,23 @@ class TestOCRClientConnectOllama:
         assert sent_data["stream"] is False
         assert sent_data["options"]["num_predict"] == 10
 
+    @pytest.mark.parametrize(
+        ("api_url", "socket_address"),
+        [
+            (None, ("localhost", 8080)),
+            ("http://example.invalid/v1/chat/completions", ("example.invalid", 80)),
+            ("https://example.invalid/v1/chat/completions", ("example.invalid", 443)),
+            (
+                "https://example.invalid:8443/v1/chat/completions",
+                ("example.invalid", 8443),
+            ),
+        ],
+    )
     @patch("glmocr.ocr_client.requests.post")
     @patch("glmocr.ocr_client.socket.socket")
-    def test_connect_openai_builds_correct_payload(self, mock_socket_cls, mock_post):
+    def test_connect_openai_builds_correct_payload(
+        self, mock_socket_cls, mock_post, api_url, socket_address
+    ):
         """connect() sends OpenAI-style test payload when api_mode is openai."""
         from glmocr.config import OCRApiConfig
         from glmocr.ocr_client import OCRClient
@@ -1982,11 +1996,16 @@ class TestOCRClientConnectOllama:
             model="my-model",
             api_host="localhost",
             api_port=8080,
+            api_url=api_url,
         )
         client = OCRClient(config)
         client.connect()
 
+        mock_sock.connect_ex.assert_called_once_with(socket_address)
         call_kwargs = mock_post.call_args
+        assert call_kwargs.args[0] == (
+            api_url or "http://localhost:8080/v1/chat/completions"
+        )
         sent_data = json.loads(call_kwargs.kwargs.get("data") or call_kwargs[1]["data"])
         assert "messages" in sent_data
         assert sent_data["model"] == "my-model"

@@ -68,10 +68,14 @@ class OCRClient:
         # If api_url is set, try to infer host/port for the connect() preflight
         try:
             parsed = urlparse(self.api_url)
-            if parsed.hostname:
-                self.api_host = parsed.hostname
-            if parsed.port:
-                self.api_port = parsed.port
+            hostname = parsed.hostname
+            if hostname:
+                self.api_host = hostname
+            port = parsed.port
+            if port is None and hostname:
+                port = {"http": 80, "https": 443}.get(parsed.scheme)
+            if port is not None:
+                self.api_port = port
         except Exception:
             pass
 
