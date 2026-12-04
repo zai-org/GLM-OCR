@@ -52,9 +52,17 @@ def smart_resize(
     t_bar = round(t / t_factor) * t_factor
 
     if t_bar * h_bar * w_bar > max_pixels:
+        max_patches = max_pixels // (t_bar * h_factor * w_factor)
+        if max_patches < 1:
+            raise ValueError("max_pixels must allow at least one image patch")
         beta = math.sqrt((t * h * w) / max_pixels)
         h_bar = math.floor(h / beta / h_factor) * h_factor
         w_bar = math.floor(w / beta / w_factor) * w_factor
+        # Keep one patch on the short edge and cap the long edge to fit.
+        if h_bar == 0:
+            h_bar, w_bar = h_factor, max_patches * w_factor
+        elif w_bar == 0:
+            h_bar, w_bar = max_patches * h_factor, w_factor
     elif t_bar * h_bar * w_bar < min_pixels:
         beta = math.sqrt(min_pixels / (t * h * w))
         h_bar = math.ceil(h * beta / h_factor) * h_factor
