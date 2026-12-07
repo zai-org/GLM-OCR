@@ -722,6 +722,30 @@ class TestResultFormatter:
         ), f"Chart region lost with empty mapping, got {len(image_files)} files"
         assert "![Image 0-0]" in md_str
 
+    def test_format_content_keeps_decimals_dates_and_abbreviations(self):
+        """A leading decimal, date or abbreviation is not a list marker."""
+        from glmocr.postprocess import ResultFormatter
+        from glmocr.config import ResultFormatterConfig
+
+        formatter = ResultFormatter(ResultFormatterConfig())
+        for text in [
+            "3.5 million users signed up.",
+            "1.5",
+            "2023.10.12 meeting notes",
+            "e.g. the second case",
+            "U.S. exports rose",
+        ]:
+            assert formatter._format_content(text, "text", "text") == text
+
+        # Real list markers without a space are still normalised.
+        assert formatter._format_content("1.First item", "text", "text") == (
+            "1. First item"
+        )
+        assert formatter._format_content("A.Introduction", "text", "text") == (
+            "A. Introduction"
+        )
+        assert formatter._format_content("2)Second", "text", "text") == "2) Second"
+
 
 class TestMaaSClient:
     """Tests for MaaSClient."""
