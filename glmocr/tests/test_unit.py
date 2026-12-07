@@ -2653,3 +2653,64 @@ class TestMaaSClientServerProtocolRoundtrip:
                     content_type="application/json",
                 )
                 assert resp.status_code == 200
+
+
+class TestLayoutMergeBboxes:
+    """Tests for containment-based merging in apply_layout_postprocess."""
+
+    class _FakeTensor:
+        def __init__(self, data):
+            import numpy as np
+
+            self._data = np.asarray(data)
+
+        def cpu(self):
+            return self
+
+        def numpy(self):
+            return self._data
+
+    ID2LABEL = {17: "paragraph_title", 21: "table", 22: "text"}
+
+    def _run(self, labels, scores, boxes, merge_mode):
+        from glmocr.utils.layout_postprocess_utils import apply_layout_postprocess
+
+        raw = [
+            {
+                "scores": self._FakeTensor(scores),
+                "labels": self._FakeTensor(labels),
+                "boxes": self._FakeTensor(boxes),
+                "order_seq": self._FakeTensor(list(range(1, len(labels) + 1))),
+            }
+        ]
+        out = apply_layout_postprocess(
+            raw,
+            self.ID2LABEL,
+            [(1000, 1000)],
+            layout_nms=True,
+            layout_merge_bboxes_mode=merge_mode,
+        )
+        return [(r["label"], r["coordinate"]) for r in out[0]]
+
+    def test_mutually_contained_duplicates_keep_best_box(self):
+        """Two near-identical boxes must not both be removed in 'large' mode."""
+        labels = [22, 17, 22]
+        scores = [0.9, 0.6, 0.95]
+        boxes = [[100, 100, 500, 200], [100, 100, 480, 200], [100, 300, 500, 400]]
+        expected = [("text", [100, 100, 500, 200]), ("text", [100, 300, 500, 400])]
+
+        assert self._run(labels, scores, boxes, "large") == expected
+        per_class = {17: "large", 21: "large", 22: "large"}
+        assert self._run(labels, scores, boxes, per_class) == expected
+
+    def test_strictly_contained_box_still_removed(self):
+        """A box fully inside a larger one is still merged away in 'large' mode."""
+        labels = [21, 22]
+        scores = [0.5, 0.9]
+        boxes = [[100, 100, 500, 400], [150, 120, 300, 180]]
+        expected = [("table", [100, 100, 500, 400])]
+
+        assert self._run(labels, scores, boxes, "large") == expected
+        assert self._run(labels, scores, boxes, {21: "large", 22: "large"}) == (
+            expected
+        )
