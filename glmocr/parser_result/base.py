@@ -121,7 +121,6 @@ class BaseParserResult(ABC):
                     img.save(imgs_dir / filename, quality=95)
                 except Exception as e:
                     logger.warning("Failed to save image %s: %s", filename, e)
-            self.image_files = None
 
     def to_dict(self) -> dict:
         """Return a JSON-serialisable dict of the result.

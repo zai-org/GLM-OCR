@@ -1209,6 +1209,24 @@ class TestBaseParserResultSerialization:
         # ensure_ascii=False by default → raw CJK characters
         assert "中文测试" in s
 
+    def test_save_keeps_cropped_images_available_for_a_second_export(self, tmp_path):
+        from PIL import Image
+
+        relative_image = "imgs/crop.jpg"
+        markdown = f"![Crop]({relative_image})"
+        result = self._make_result(
+            markdown_result=markdown,
+            image_files={"crop.jpg": Image.new("RGB", (4, 3), color="white")},
+        )
+
+        for name in ("review", "delivery"):
+            destination = tmp_path / name
+            result.save(output_dir=destination, save_layout_visualization=False)
+            output = destination / "result"
+            assert (output / "result.md").read_text(encoding="utf-8") == markdown
+            with Image.open(output / relative_image) as crop:
+                assert crop.size == (4, 3)
+
     def test_repr(self):
         r = self._make_result()
         assert "PipelineResult" in repr(r)

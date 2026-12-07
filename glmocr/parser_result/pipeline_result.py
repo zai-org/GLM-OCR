@@ -53,7 +53,10 @@ class PipelineResult(BaseParserResult):
         output_dir: Union[str, Path] = "./output",
         save_layout_visualization: bool = True,
     ) -> None:
-        """Save JSON, Markdown, and optionally layout visualization."""
+        """Save JSON, Markdown, cropped images, and optional layout visualization.
+
+        Saving does not discard cropped images, so each export can include them.
+        """
         self._save_json_and_markdown(output_dir)
 
         if not save_layout_visualization or not self.layout_vis_images:
