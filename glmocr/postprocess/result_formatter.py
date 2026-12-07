@@ -352,7 +352,7 @@ class ResultFormatter(BasePostProcessor):
 
             # Allow multiple digits for numbers, single letter for alphabetic
             match = re.match(r"^(\d+|[A-Za-z])(\.|\)|\）)(.*)$", content)
-            if match:
+            if match and not self._is_dotted_token(*match.groups()):
                 symbol, sep, rest = match.groups()
                 sep = ")" if sep == "）" else sep
                 content = f"{symbol}{sep} {rest.lstrip()}"
@@ -361,6 +361,30 @@ class ResultFormatter(BasePostProcessor):
             content = re.sub(r"(?<!\n)\n(?!\n)", "\n\n", content)
 
         return content
+
+    @staticmethod
+    def _is_dotted_token(symbol: str, sep: str, rest: str) -> bool:
+        """Return True when ``symbol + sep`` starts a dotted token, not a list marker.
+
+        Text such as ``3.5 million``, ``2023.10.12``, ``e.g. this`` or
+        ``U.S. exports`` begins with a digit or letter followed by ``.``, but
+        the dot is part of a decimal number, date or abbreviation. Inserting a
+        space there would change the text (``3. 5``) and turn it into a
+        Markdown ordered list.
+        """
+        if sep != ".":
+            return False
+        if symbol.isdigit() and rest[:1].isdigit():
+            return True
+        if (
+            symbol.isalpha()
+            and len(rest) >= 2
+            and rest[0].isascii()
+            and rest[0].isalpha()
+            and rest[1] == "."
+        ):
+            return True
+        return False
 
     def _map_label(self, label: str) -> str:
         """Map labels to standardized types."""
