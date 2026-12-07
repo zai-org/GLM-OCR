@@ -120,6 +120,10 @@ def normalize_inline_formula(content: str) -> str:
 
     ``$ x $`` → ``$x$``, and ensure a space between surrounding text
     and the ``$...$`` delimiter.
+
+    A closing ``$`` that is immediately followed by a digit is not treated
+    as a formula delimiter (same rule as Pandoc), so currency amounts such
+    as ``$5 and $10`` are left untouched.
     """
     INLINE_FORMULA_RE = re.compile(r"(?<!\$)\$\s*((?:[^$\\]|\\.)+?)\s*\$(?!\$)")
     if "$" not in content:
@@ -127,13 +131,25 @@ def normalize_inline_formula(content: str) -> str:
 
     parts: list = []
     last_end = 0
+    pos = 0
 
-    for m in INLINE_FORMULA_RE.finditer(content):
+    while True:
+        m = INLINE_FORMULA_RE.search(content, pos)
+        if m is None:
+            break
+
+        start, end = m.start(), m.end()
+        if end < len(content) and content[end].isdigit():
+            # "$5 and $10": the second "$" opens a new amount, not a
+            # closing delimiter. Retry from the next "$" instead.
+            pos = start + 1
+            continue
+
         formula = m.group(1).strip()
+        pos = end
         if not formula:
             continue
 
-        start, end = m.start(), m.end()
         before = content[last_end:start]
 
         if before and before[-1].isalnum():

@@ -514,6 +514,24 @@ class TestUtils:
 
         assert cropped.size == (80, 80)
 
+    def test_normalize_inline_formula_leaves_currency_alone(self):
+        """Dollar amounts are not rewritten as inline formulas."""
+        from glmocr.utils.result_postprocess_utils import normalize_inline_formula
+
+        for text in [
+            "Subtotal $12.50, tax $1.00",
+            "costs $5 and $10 later",
+            "price $3 or $4",
+        ]:
+            assert normalize_inline_formula(text) == text
+
+        # Real inline formulas are still normalised.
+        assert normalize_inline_formula("where $ x $ is") == "where $x$ is"
+        assert normalize_inline_formula("a$x$b") == "a $x$ b"
+        assert normalize_inline_formula("$ a $ costs $5 and $10") == (
+            "$a$ costs $5 and $10"
+        )
+
     def test_server_create_app_requires_flask_extra(self, monkeypatch):
         """Server import error explains the optional extra."""
         from glmocr.config import load_config
