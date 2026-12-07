@@ -77,7 +77,13 @@ def is_contained(box1, box2):
     return iou >= 0.8
 
 
-def check_containment(boxes, preserve_indices=None, category_index=None, mode=None):
+def check_containment(
+    boxes,
+    preserve_indices=None,
+    category_index=None,
+    mode=None,
+    keep_best_duplicate=False,
+):
     """Check containment relationships among boxes.
 
     Args:
@@ -85,10 +91,25 @@ def check_containment(boxes, preserve_indices=None, category_index=None, mode=No
         preserve_indices: Set of class indices to always preserve (e.g., image, seal, chart)
         category_index: Category index for mode-specific filtering
         mode: Filtering mode ('large' or 'small')
+        keep_best_duplicate: When two boxes contain each other (near-duplicate
+            detections, e.g. the same region predicted as ``text`` and as
+            ``paragraph_title``), only mark the lower-scoring one as
+            contained. Without this, ``large`` merging removes both boxes and
+            the region disappears from the output.
     """
     n = len(boxes)
     contains_other = np.zeros(n, dtype=int)
     contained_by_other = np.zeros(n, dtype=int)
+
+    def _is_contained(i, j):
+        if not is_contained(boxes[i], boxes[j]):
+            return False
+        if keep_best_duplicate and is_contained(boxes[j], boxes[i]):
+            # Mutual containment: box i is only dropped in favour of a
+            # better-scoring box j (ties keep the earlier box).
+            score_i, score_j = boxes[i][1], boxes[j][1]
+            return score_j > score_i or (score_j == score_i and j < i)
+        return True
 
     for i in range(n):
         for j in range(n):
@@ -99,15 +120,15 @@ def check_containment(boxes, preserve_indices=None, category_index=None, mode=No
                 continue
             if category_index is not None and mode is not None:
                 if mode == "large" and boxes[j][0] == category_index:
-                    if is_contained(boxes[i], boxes[j]):
+                    if _is_contained(i, j):
                         contained_by_other[i] = 1
                         contains_other[j] = 1
                 if mode == "small" and boxes[i][0] == category_index:
-                    if is_contained(boxes[i], boxes[j]):
+                    if _is_contained(i, j):
                         contained_by_other[i] = 1
                         contains_other[j] = 1
             else:
-                if is_contained(boxes[i], boxes[j]):
+                if _is_contained(i, j):
                     contained_by_other[i] = 1
                     contains_other[j] = 1
     return contains_other, contained_by_other
@@ -283,7 +304,9 @@ def apply_layout_postprocess(
                     pass
                 else:
                     contains_other, contained_by_other = check_containment(
-                        boxes_array[:, :6], preserve_indices
+                        boxes_array[:, :6],
+                        preserve_indices,
+                        keep_best_duplicate=layout_merge_bboxes_mode == "large",
                     )
                     if layout_merge_bboxes_mode == "large":
                         boxes_array = boxes_array[contained_by_other == 0]
@@ -310,6 +333,7 @@ def apply_layout_postprocess(
                                 preserve_indices,
                                 category_index,
                                 mode=layout_mode,
+                                keep_best_duplicate=True,
                             )
                             keep_mask &= contained_by_other == 0
                         elif layout_mode == "small":
