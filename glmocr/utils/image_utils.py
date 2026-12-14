@@ -63,6 +63,60 @@ def smart_resize(
     return h_bar, w_bar
 
 
+_HIGH_BIT_DEPTH_MODES = ("I;16", "I;16L", "I;16B", "I;16N", "I", "F")
+
+
+def _high_bit_depth_to_l(image: Image.Image) -> Image.Image:
+    """Rescale a 16-bit / 32-bit grayscale image to 8-bit ``L``.
+
+    ``Image.convert`` clips these modes to 0..255 instead of rescaling them,
+    so every sample above 255 (i.e. almost the whole 16-bit range) turns white.
+    """
+    arr = np.asarray(image).astype(np.float64)
+    if image.mode.startswith("I;16"):
+        scale = 65535.0
+    else:
+        max_val = float(arr.max()) if arr.size else 0.0
+        if image.mode == "F" and max_val <= 1.0:
+            scale = 1.0
+        elif max_val <= 255.0:
+            scale = 255.0
+        elif max_val <= 65535.0:
+            scale = 65535.0
+        else:
+            scale = max_val
+    arr = np.clip(np.rint(arr * (255.0 / scale)), 0, 255).astype(np.uint8)
+    return Image.fromarray(arr)
+
+
+def to_rgb(image: Image.Image, background=(255, 255, 255)) -> Image.Image:
+    """Convert *image* to 8-bit RGB without losing its visible content.
+
+    A plain ``image.convert("RGB")`` is lossy for two common inputs:
+
+    * Images with transparency (RGBA / LA / PA, or P / L with a
+      ``transparency`` key): the alpha channel is dropped and transparent
+      pixels keep their hidden colour, which is usually black.  Black text on
+      a transparent canvas becomes an all-black image.  Such images are
+      composited onto *background* (white) instead.
+    * 16-bit / 32-bit grayscale (``I;16``, ``I``, ``F``): samples are clipped
+      to 255, so the image turns (almost) white.  They are rescaled to 8 bit.
+
+    Returns *image* unchanged when it is already RGB.
+    """
+    if image.mode == "RGB":
+        return image
+    if image.mode in _HIGH_BIT_DEPTH_MODES:
+        return _high_bit_depth_to_l(image).convert("RGB")
+    bands = image.getbands()
+    if "A" in bands or "a" in bands or "transparency" in image.info:
+        rgba = image.convert("RGBA")
+        flattened = Image.new("RGB", rgba.size, background)
+        flattened.paste(rgba, mask=rgba.getchannel("A"))
+        return flattened
+    return image.convert("RGB")
+
+
 def load_image_to_base64(
     image_source,
     t_patch_size: int,
@@ -146,9 +200,8 @@ def load_image_to_base64(
     else:
         raise TypeError(f"Unsupported image source type: {type(image_source)}")
 
-    # Convert to RGB
-    if image.mode != "RGB":
-        image = image.convert("RGB")
+    # Convert to RGB (flattens transparency, rescales 16-bit grayscale)
+    image = to_rgb(image)
 
     # Original size
     w, h = image.size

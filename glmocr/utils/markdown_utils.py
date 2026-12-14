@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from PIL import Image
-from glmocr.utils.image_utils import crop_image_region, pdf_to_images_pil
+from glmocr.utils.image_utils import crop_image_region, pdf_to_images_pil, to_rgb
 from glmocr.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -56,10 +56,7 @@ def resolve_image_regions(
                 max_width_or_height=3500,
             )
         elif path.is_file():
-            img = Image.open(str(path))
-            if img.mode != "RGB":
-                img = img.convert("RGB")
-            loaded_images.append(img)
+            loaded_images.append(to_rgb(Image.open(str(path))))
     except Exception as e:
         logger.warning("Cannot load source %s for image cropping: %s", source, e)
         return json_result, markdown_result, {}

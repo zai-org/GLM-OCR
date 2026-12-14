@@ -437,6 +437,67 @@ class TestPageLoader:
                 unit_idx == expected_indices[i]
             ), f"page {i}: expected unit_idx {expected_indices[i]}, got {unit_idx}"
 
+    @pytest.mark.parametrize("as_bytes", [False, True])
+    def test_pageloader_flattens_transparent_png_onto_white(self, tmp_path, as_bytes):
+        """Black text on a transparent canvas must not turn into a black page."""
+        from io import BytesIO
+
+        from PIL import Image
+
+        from glmocr.config import PageLoaderConfig
+        from glmocr.dataloader import PageLoader
+
+        img = Image.new("RGBA", (40, 20), (0, 0, 0, 0))
+        img.paste((0, 0, 0, 255), (10, 5, 30, 15))
+        path = tmp_path / "transparent.png"
+        img.save(path)
+        source = path.read_bytes() if as_bytes else str(path)
+
+        loader = PageLoader(PageLoaderConfig())
+        (page,) = loader.load_pages(source)
+        ((streamed, _),) = list(loader.iter_pages_with_unit_indices(source))
+
+        for out in (page, streamed):
+            assert out.mode == "RGB"
+            assert out.getpixel((0, 0)) == (255, 255, 255)
+            assert out.getpixel((20, 10)) == (0, 0, 0)
+
+    def test_pageloader_flattens_palette_transparency(self, tmp_path):
+        """GIF/PNG palette images with a transparent index are flattened too."""
+        from PIL import Image
+
+        from glmocr.config import PageLoaderConfig
+        from glmocr.dataloader import PageLoader
+
+        img = Image.new("P", (20, 20), 0)
+        img.putpalette([0, 0, 0, 255, 255, 255] + [0] * (256 * 3 - 6))
+        img.paste(1, (5, 5, 15, 15))
+        path = tmp_path / "transparent.gif"
+        img.save(path, transparency=0)
+
+        (page,) = PageLoader(PageLoaderConfig()).load_pages(str(path))
+        assert page.mode == "RGB"
+        assert page.getpixel((0, 0)) == (255, 255, 255)
+
+    def test_pageloader_rescales_16bit_grayscale(self, tmp_path):
+        """16-bit scans must be rescaled to 8 bit, not clipped to white."""
+        import numpy as np
+        from PIL import Image
+
+        from glmocr.config import PageLoaderConfig
+        from glmocr.dataloader import PageLoader
+
+        arr = np.full((20, 40), 65535, dtype=np.uint16)
+        arr[5:15, 10:30] = 13107  # dark grey ink (20 %)
+        path = tmp_path / "scan16.png"
+        Image.fromarray(arr).save(path)
+        assert Image.open(path).mode.startswith("I")
+
+        (page,) = PageLoader(PageLoaderConfig()).load_pages(str(path))
+        assert page.mode == "RGB"
+        assert page.getpixel((0, 0)) == (255, 255, 255)
+        assert page.getpixel((20, 10)) == (51, 51, 51)
+
 
 class TestParseResult:
     """Tests for ParseResult."""
@@ -574,6 +635,64 @@ class TestUtils:
         )
         assert isinstance(out_b64, str)
         base64.b64decode(out_b64 + "===")
+
+    @staticmethod
+    def _encode_and_decode(image):
+        import base64
+        from io import BytesIO
+
+        from PIL import Image
+
+        from glmocr.utils.image_utils import load_image_to_base64
+
+        out_b64 = load_image_to_base64(
+            image,
+            t_patch_size=2,
+            max_pixels=112 * 112 * 10,
+            image_format="PNG",
+            patch_expand_factor=1,
+            min_pixels=112 * 112,
+        )
+        decoded = Image.open(BytesIO(base64.b64decode(out_b64)))
+        decoded.load()
+        return decoded
+
+    def test_load_image_to_base64_flattens_transparency(self):
+        """Transparent background is sent to the OCR model as white, not black."""
+        from PIL import Image
+
+        img = Image.new("RGBA", (112, 112), (0, 0, 0, 0))
+        img.paste((0, 0, 0, 255), (28, 28, 84, 84))
+
+        out = self._encode_and_decode(img)
+        assert out.getpixel((0, 0)) == (255, 255, 255)
+        assert out.getpixel((56, 56)) == (0, 0, 0)
+
+    def test_load_image_to_base64_rescales_16bit_grayscale(self):
+        """A 16-bit crop is rescaled instead of clipped to an all-white image."""
+        import numpy as np
+        from PIL import Image
+
+        arr = np.full((112, 112), 65535, dtype=np.uint16)
+        arr[28:84, 28:84] = 32896  # mid grey
+        img = Image.fromarray(arr)
+
+        out = self._encode_and_decode(img)
+        assert out.getpixel((0, 0)) == (255, 255, 255)
+        assert out.getpixel((56, 56)) == (128, 128, 128)
+
+    def test_to_rgb_keeps_rgb_and_plain_modes(self):
+        """RGB images are returned as-is; opaque modes convert as before."""
+        from PIL import Image
+
+        from glmocr.utils.image_utils import to_rgb
+
+        rgb = Image.new("RGB", (4, 4), (10, 20, 30))
+        assert to_rgb(rgb) is rgb
+        gray = Image.new("L", (4, 4), 77)
+        assert to_rgb(gray).getpixel((0, 0)) == (77, 77, 77)
+        cmyk = Image.new("CMYK", (4, 4), (0, 0, 0, 0))
+        assert to_rgb(cmyk).getpixel((0, 0)) == (255, 255, 255)
 
 
 class TestResultFormatter:

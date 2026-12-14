@@ -26,6 +26,7 @@ from glmocr.utils.image_utils import (
     load_image_to_base64,
     pdf_to_images_pil,
     pdf_to_images_pil_iter,
+    to_rgb,
 )
 from glmocr.utils.logging import get_logger, get_profiler
 
@@ -170,7 +171,7 @@ class PageLoader:
             if source[:5] == b"%PDF-":
                 yield from self._iter_pdf_bytes(source)
             else:
-                yield Image.open(BytesIO(source))
+                yield to_rgb(Image.open(BytesIO(source)))
             return
 
         if source.startswith("file://"):
@@ -244,7 +245,7 @@ class PageLoader:
         if isinstance(source, bytes):
             if source[:5] == b"%PDF-":
                 return self._load_pdf_bytes(source)
-            return [Image.open(BytesIO(source))]
+            return [to_rgb(Image.open(BytesIO(source)))]
 
         if source.startswith("file://"):
             file_path = source[7:]
@@ -259,20 +260,25 @@ class PageLoader:
         return [self._load_image(source)]
 
     def _load_image(self, source: str) -> Image.Image:
-        """Load a single image."""
+        """Load a single image as RGB.
+
+        Transparency is flattened onto white and 16-bit grayscale is rescaled
+        (see :func:`to_rgb`), so layout detection, region crops and the OCR
+        request all see the image as it is displayed.
+        """
         try:
             # data:image/... URL
             if source.startswith("data:image"):
                 header, base64_data = source.split(",", 1)
                 image_data = base64.b64decode(base64_data)
-                return Image.open(BytesIO(image_data))
+                return to_rgb(Image.open(BytesIO(image_data)))
 
             elif source.startswith("file://"):
-                return Image.open(source[7:])
+                return to_rgb(Image.open(source[7:]))
 
             # Local file
             elif os.path.isfile(source):
-                return Image.open(source)
+                return to_rgb(Image.open(source))
 
             else:
                 raise ValueError(f"Invalid image source: {source}")

@@ -14,6 +14,7 @@ from transformers import (
 )
 
 from glmocr.layout.base import BaseLayoutDetector
+from glmocr.utils.image_utils import to_rgb
 from glmocr.utils.layout_postprocess_utils import apply_layout_postprocess
 from glmocr.utils.logging import get_logger
 from glmocr.utils.visualization_utils import draw_layout_boxes
@@ -312,9 +313,7 @@ class PPDocLayoutDetector(BaseLayoutDetector):
         self._validate_runtime_config()
 
         num_images = len(images)
-        pil_images = [
-            img.convert("RGB") if img.mode != "RGB" else img for img in images
-        ]
+        pil_images = [to_rgb(img) for img in images]
         all_paddle_format_results = []
 
         for chunk_start in range(0, num_images, self.batch_size):
