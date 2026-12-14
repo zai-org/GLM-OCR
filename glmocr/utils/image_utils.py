@@ -94,7 +94,7 @@ def to_rgb(image: Image.Image, background=(255, 255, 255)) -> Image.Image:
 
     A plain ``image.convert("RGB")`` is lossy for two common inputs:
 
-    * Images with transparency (RGBA / LA / PA, or P / L / RGB with a
+    * Images with transparency (RGBA / LA / PA, or P / L with a
       ``transparency`` key): the alpha channel is dropped and transparent
       pixels keep their hidden colour, which is usually black.  Black text on
       a transparent canvas becomes an all-black image.  Such images are
@@ -108,9 +108,8 @@ def to_rgb(image: Image.Image, background=(255, 255, 255)) -> Image.Image:
         return image
     if image.mode in _HIGH_BIT_DEPTH_MODES:
         return _high_bit_depth_to_l(image).convert("RGB")
-    if "A" in image.getbands() or "a" in image.getbands() or (
-        "transparency" in image.info
-    ):
+    bands = image.getbands()
+    if "A" in bands or "a" in bands or "transparency" in image.info:
         rgba = image.convert("RGBA")
         flattened = Image.new("RGB", rgba.size, background)
         flattened.paste(rgba, mask=rgba.getchannel("A"))

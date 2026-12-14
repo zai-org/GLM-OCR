@@ -437,7 +437,6 @@ class TestPageLoader:
                 unit_idx == expected_indices[i]
             ), f"page {i}: expected unit_idx {expected_indices[i]}, got {unit_idx}"
 
-
     @pytest.mark.parametrize("as_bytes", [False, True])
     def test_pageloader_flattens_transparent_png_onto_white(self, tmp_path, as_bytes):
         """Black text on a transparent canvas must not turn into a black page."""
@@ -498,6 +497,7 @@ class TestPageLoader:
         assert page.mode == "RGB"
         assert page.getpixel((0, 0)) == (255, 255, 255)
         assert page.getpixel((20, 10)) == (51, 51, 51)
+
 
 class TestParseResult:
     """Tests for ParseResult."""
@@ -636,7 +636,6 @@ class TestUtils:
         assert isinstance(out_b64, str)
         base64.b64decode(out_b64 + "===")
 
-
     @staticmethod
     def _encode_and_decode(image):
         import base64
@@ -694,6 +693,7 @@ class TestUtils:
         assert to_rgb(gray).getpixel((0, 0)) == (77, 77, 77)
         cmyk = Image.new("CMYK", (4, 4), (0, 0, 0, 0))
         assert to_rgb(cmyk).getpixel((0, 0)) == (255, 255, 255)
+
 
 class TestResultFormatter:
     """Tests for ResultFormatter."""
