@@ -393,7 +393,12 @@ class GlmOcr:
             return markdown
 
         def _replace(m: re.Match) -> str:
-            page_idx = int(m.group(2))
+            try:
+                page_idx = int(m.group(2))
+                raw_coords = [int(c.strip()) for c in m.group(3).split(",")]
+            except ValueError:
+                # A missing coordinate in one reference must not discard the page.
+                return m.group(0)
             if page_idx >= len(pages_info):
                 return m.group(0)  # can't normalise, keep original
 
@@ -402,7 +407,6 @@ class GlmOcr:
             if page_w <= 0 or page_h <= 0:
                 return m.group(0)
 
-            raw_coords = [int(c.strip()) for c in m.group(3).split(",")]
             if len(raw_coords) != 4:
                 return m.group(0)
 

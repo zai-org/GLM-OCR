@@ -1422,6 +1422,30 @@ class TestGlmOcrParseStream:
         assert all(isinstance(r, PipelineResult) for r in results)
         assert parser._maas_client.parse.call_count == 2
 
+    @pytest.mark.parametrize("stream", [False, True])
+    def test_maas_keeps_page_with_malformed_markdown_bbox(self, stream):
+        from glmocr.api import GlmOcr
+
+        parser = object.__new__(GlmOcr)
+        parser._use_maas = True
+        parser._pipeline = None
+        parser._maas_client = MagicMock()
+        broken = "![](page=0,bbox=[10, ,30,40])"
+        parser._maas_client.parse.return_value = {
+            "md_results": f"Before {broken} ![](page=0,bbox=[10,20,30,40]) after",
+            "layout_details": [[{"label": "text", "content": "Page text"}]],
+            "data_info": {"pages": [{"width": 100, "height": 200}]},
+        }
+
+        parsed = parser.parse("page.png", stream=stream)
+        result = next(parsed) if stream else parsed
+
+        assert result.markdown_result == (
+            f"Before {broken} ![](page=0,bbox=[100, 100, 300, 200]) after"
+        )
+        assert result.json_result[0][0]["content"] == "Page text"
+        assert "error" not in result.to_dict()
+
     def test_parse_stream_maas_strips_file_prefix(self):
         """MaaS: file:// prefix is stripped when calling API."""
         parser = self._make_glmocr_maas()
