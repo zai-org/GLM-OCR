@@ -3,6 +3,7 @@
 import re
 from typing import Optional
 from collections import Counter
+from itertools import groupby
 
 
 def find_consecutive_repeat(
@@ -38,10 +39,8 @@ def find_consecutive_repeat(
         + ",}",
         re.DOTALL,
     )
-    match = pattern.search(s)
-    if match:
-        return s[: match.start()] + match.group(1)
-    return None
+    cleaned, count = pattern.subn(r"\1", s)
+    return cleaned if count else None
 
 
 def clean_repeated_content(
@@ -74,27 +73,24 @@ def clean_repeated_content(
             return result
 
     # 2. Line-level repeat detection
-    lines = [line.strip() for line in content.split("\n") if line.strip()]
+    original_lines = content.split("\n")
+    lines = [line.strip() for line in original_lines if line.strip()]
     total_lines = len(lines)
     if total_lines >= line_threshold and lines:
         common, count = Counter(lines).most_common(1)[0]
         if count >= line_threshold and (count / total_lines) >= 0.8:
-            for i, line in enumerate(lines):
-                if line == common:
-                    consecutive = sum(
-                        1
-                        for j in range(i, min(i + 3, len(lines)))
-                        if lines[j] == common
-                    )
-                    if consecutive >= 3:
-                        original_lines = content.split("\n")
-                        non_empty_count = 0
-                        for idx, orig_line in enumerate(original_lines):
-                            if orig_line.strip():
-                                non_empty_count += 1
-                                if non_empty_count == i + 1:
-                                    return "\n".join(original_lines[: idx + 1])
-                        break
+            # Count non-empty lines as before, but drop only the repeated span.
+            indices = (i for i, line in enumerate(original_lines) if line.strip())
+            kept = []
+            start = 0
+            for text, run in groupby(indices, key=lambda i: original_lines[i].strip()):
+                if text == common:
+                    positions = list(run)
+                    if len(positions) >= 3:
+                        kept.extend(original_lines[start : positions[0] + 1])
+                        start = positions[-1] + 1
+            kept.extend(original_lines[start:])
+            return "\n".join(kept)
     return content
 
 

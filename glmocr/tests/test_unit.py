@@ -607,6 +607,26 @@ class TestResultFormatter:
         cleaned = formatter._clean_content("Hello....World")
         assert "....." not in cleaned
 
+    def test_repetition_cleanup_preserves_document_tail(self):
+        from glmocr.config import ResultFormatterConfig
+        from glmocr.postprocess import ResultFormatter
+
+        formatter = ResultFormatter(ResultFormatterConfig())
+        row = "Repeated inventory row 12345\n"
+        text = "Inventory\n" + row * 80 + "Total: 42"
+        expected = "Inventory\n" + row + "Total: 42"
+
+        json_str, markdown = formatter.format_ocr_result(text)
+
+        assert json.loads(json_str)[0][0]["content"] == expected
+        assert markdown == expected
+
+    def test_repeated_short_lines_preserve_intervening_text(self):
+        from glmocr.utils.result_postprocess_utils import clean_repeated_content
+
+        text = "A\n" * 5 + "Section 2\n\n" + "A\n" * 5 + "End"
+        assert clean_repeated_content(text) == "A\nSection 2\n\nA\nEnd"
+
     def test_result_formatter_chart_region_included(self):
         """Chart regions (task_type 'skip') are not dropped and produce images."""
         from glmocr.postprocess import ResultFormatter
