@@ -131,6 +131,7 @@ class LockManager:
             expired_tasks = await self.task_repo.get_expired_locks(limit=100)
 
             recovered_count = 0
+            dead_letter_count = 0
             for task in expired_tasks:
                 try:
                     # 检查是否可以重试
@@ -148,6 +149,7 @@ class LockManager:
                             status=TaskStatus.DEAD_LETTER,
                             error_message="Lock expired and max retries exceeded"
                         )
+                        dead_letter_count += 1
                         logger.warning(f"Task {task.task_id} moved to dead letter (lock expired)")
 
                 except Exception as e:
@@ -155,6 +157,8 @@ class LockManager:
 
             if recovered_count > 0:
                 logger.info(f"Recovered {recovered_count} tasks with expired locks")
+
+            if recovered_count or dead_letter_count:
                 await self.session.commit()
 
             return recovered_count
