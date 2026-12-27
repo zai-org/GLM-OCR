@@ -57,12 +57,12 @@ class RetryHandler:
         )
 
         # 重置任务状态为PENDING
-        await self.task_repo.reset_task_for_retry(
+        reset = await self.task_repo.reset_task_for_retry(
             task_id=task.task_id,
             error_message=error_message
         )
 
-        return True
+        return reset is not None
 
     def _calculate_retry_delay(self, retry_count: int, base_delay: int) -> int:
         """
