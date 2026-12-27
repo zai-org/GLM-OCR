@@ -60,6 +60,26 @@ class TaskRepository(BaseRepository[Task]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def cancel_task(self, task_id: str) -> bool:
+        """Revoke the claim only if cancellation wins against completion."""
+        stmt = (
+            update(Task)
+            .where(
+                Task.task_id == task_id,
+                Task.status.in_((TaskStatus.PENDING, TaskStatus.PROCESSING)),
+            )
+            .values(
+                status=TaskStatus.CANCELLED,
+                completed_at=datetime.now(UTC),
+                worker_id=None,
+                lock_expires_at=None,
+                result_file_path=None,
+                result=None,
+            )
+        )
+        result = await self.session.execute(stmt)
+        return result.rowcount > 0
+
     async def acquire_task_lock(
         self,
         task_id: str,
@@ -184,7 +204,8 @@ class TaskRepository(BaseRepository[Task]):
             .where(
                 and_(
                     Task.task_id == task_id,
-                    Task.worker_id == worker_id
+                    Task.worker_id == worker_id,
+                    Task.status != TaskStatus.CANCELLED,
                 )
             )
             .values(**update_data)
@@ -231,7 +252,7 @@ class TaskRepository(BaseRepository[Task]):
 
         stmt = (
             update(Task)
-            .where(Task.task_id == task_id)
+            .where(Task.task_id == task_id, Task.status == TaskStatus.PROCESSING)
             .values(
                 status=TaskStatus.PENDING,
                 worker_id=None,
@@ -287,6 +308,9 @@ class TaskRepository(BaseRepository[Task]):
     ) -> Optional[Task]:
         """更新任务状态"""
         update_data = {"status": status}
+        writable = Task.status != TaskStatus.CANCELLED
+        if status == TaskStatus.DEAD_LETTER:
+            writable = Task.status == TaskStatus.PROCESSING
 
         if progress is not None:
             update_data["progress"] = progress
@@ -311,7 +335,7 @@ class TaskRepository(BaseRepository[Task]):
 
         stmt = (
             update(Task)
-            .where(Task.task_id == task_id)
+            .where(Task.task_id == task_id, writable)
             .values(**update_data)
             .returning(Task)
         )
@@ -338,7 +362,7 @@ class TaskRepository(BaseRepository[Task]):
 
         stmt = (
             update(Task)
-            .where(Task.task_id == task_id)
+            .where(Task.task_id == task_id, Task.status == TaskStatus.PROCESSING)
             .values(**update_data)
             .returning(Task)
         )

@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.schemas.response import ApiResponse, TaskData, TaskResultData
 from app.core.task_manager import get_task_manager
+from app.models.task import TaskStatus
 from app.utils.logger import logger
 from app.utils.upload_file_manager import file_upload_handler
 from app.utils.config import settings
@@ -159,7 +160,7 @@ async def get_task_status(task_id: str):
         # 如果有 result_file_path，读取并合并内容
         result_file_path = task_info.get("result_file_path")
         result_data = None
-        if result_file_path:
+        if result_file_path and task_info["status"] == TaskStatus.COMPLETED:
             try:
                 result_path = Path(result_file_path)
                 if result_path.exists():

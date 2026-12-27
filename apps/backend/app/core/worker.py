@@ -197,11 +197,13 @@ class Worker:
                     result = await flow.process()
 
                     # 任务成功
-                    await lock_manager.release(
+                    if not await lock_manager.release(
                         task_id=task.task_id,
                         worker_id=self.worker_id,
                         status=TaskStatus.COMPLETED
-                    )
+                    ):
+                        # A cancellation or another worker may have revoked the claim.
+                        return
 
                     # 更新结果
                     await task_repo.update_task_status(
@@ -237,12 +239,14 @@ class Worker:
                         error_type=error_type
                     )
 
-                    await lock_manager.release(
+                    # A successful retry reset already released the claim.
+                    if not can_retry and not await lock_manager.release(
                         task_id=task.task_id,
                         worker_id=self.worker_id,
-                        status=TaskStatus.FAILED if not can_retry else TaskStatus.PENDING,
-                        error_message=str(e)
-                    )
+                        status=TaskStatus.FAILED,
+                        error_message=str(e),
+                    ):
+                        return
 
                     await db.commit()
 

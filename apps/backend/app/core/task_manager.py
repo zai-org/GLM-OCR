@@ -208,19 +208,8 @@ class TaskManager:
         try:
             async with AsyncSessionLocal() as db:
                 task_repo = TaskRepository(db)
-                task = await task_repo.get_by_task_id(task_id)
-
-                if not task:
+                if not await task_repo.cancel_task(task_id):
                     return False
-
-                # 只能取消pending或processing的任务
-                if task.status not in [TaskStatus.PENDING, TaskStatus.PROCESSING]:
-                    return False
-
-                # 更新状态
-                await task_repo.update_task_status(
-                    task_id=task_id, status=TaskStatus.CANCELLED
-                )
                 await db.commit()
 
                 logger.info(f"Task cancelled: {task_id}")
