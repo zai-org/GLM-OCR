@@ -134,21 +134,11 @@ class LockManager:
             dead_letter_count = 0
             for task in expired_tasks:
                 try:
-                    # 检查是否可以重试
-                    if task.can_retry:
-                        await self.task_repo.reset_task_for_retry(
-                            task_id=task.task_id,
-                            error_message="Lock expired, recovered for retry"
-                        )
+                    status = await self.task_repo.recover_expired_lock(task)
+                    if status == TaskStatus.PENDING:
                         recovered_count += 1
                         logger.info(f"Recovered task {task.task_id} (lock expired)")
-                    else:
-                        # 超过最大重试次数，标记为死信
-                        await self.task_repo.update_task_status(
-                            task_id=task.task_id,
-                            status=TaskStatus.DEAD_LETTER,
-                            error_message="Lock expired and max retries exceeded"
-                        )
+                    elif status == TaskStatus.DEAD_LETTER:
                         dead_letter_count += 1
                         logger.warning(f"Task {task.task_id} moved to dead letter (lock expired)")
 
