@@ -210,6 +210,50 @@ class TaskRepository(BaseRepository[Task]):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def recover_expired_lock(self, task: Task) -> str | None:
+        """Apply the recovery decision only if the lock is still expired."""
+        if task.can_retry:
+            values = self._retry_values(task, "Lock expired, recovered for retry")
+        else:
+            values = {
+                "status": TaskStatus.DEAD_LETTER,
+                "worker_id": None,
+                "lock_expires_at": None,
+                "error_message": "Lock expired and max retries exceeded",
+            }
+
+        # A worker may finish, renew or take over between the scan and this write.
+        stmt = (
+            update(Task)
+            .where(
+                Task.task_id == task.task_id,
+                Task.status == TaskStatus.PROCESSING,
+                Task.worker_id == task.worker_id,
+                Task.lock_expires_at < datetime.now(UTC),
+                Task.retry_count == task.retry_count,
+                Task.max_retries == task.max_retries,
+            )
+            .values(**values)
+            .returning(Task.status)
+            .execution_options(synchronize_session="fetch")
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    @staticmethod
+    def _retry_values(task: Task, error_message: str) -> dict[str, Any]:
+        return {
+            "status": TaskStatus.PENDING,
+            "worker_id": None,
+            "lock_expires_at": None,
+            "retry_count": task.retry_count + 1,
+            "last_retry_at": datetime.now(UTC),
+            "error_message": error_message,
+            "started_at": None,
+            "current_step": None,
+            "progress": 0.0,
+        }
+
     async def reset_task_for_retry(
         self,
         task_id: str,
@@ -232,17 +276,7 @@ class TaskRepository(BaseRepository[Task]):
         stmt = (
             update(Task)
             .where(Task.task_id == task_id)
-            .values(
-                status=TaskStatus.PENDING,
-                worker_id=None,
-                lock_expires_at=None,
-                retry_count=task.retry_count + 1,
-                last_retry_at=datetime.now(UTC),
-                error_message=error_message,
-                started_at=None,  # 重置开始时间
-                current_step=None,
-                progress=0.0  # 重置进度
-            )
+            .values(**self._retry_values(task, error_message))
             .returning(Task)
         )
 
