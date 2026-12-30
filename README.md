@@ -224,6 +224,14 @@ glmocr parse examples/source/code.png --set pipeline.ocr_api.api_port 8080
 glmocr parse examples/source/ --set pipeline.layout.use_polygon true --set logging.level DEBUG
 ```
 
+For batch processing, stream one JSON object per completed input to a downstream program:
+
+```bash
+glmocr parse examples/source/ --jsonl --no-save > results.jsonl
+```
+
+Each line follows the SDK's `to_dict()` format. Use `original_images` to identify the source because results may arrive out of order. A PDF stays in one record. Add `--json-only` to omit `markdown_result`. Progress goes to stderr. A result with an `error` field is emitted without saving files for that input. The CLI finishes the stream and exits with status 1 if any such result occurred. Omit `--no-save` to also save successful results.
+
 #### Python API
 
 ```python

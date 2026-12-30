@@ -182,7 +182,13 @@ def main():
         action="store_true",
         help="Output JSON result only, do not output Markdown",
     )
-    parse_parser.add_argument(
+    console_output = parse_parser.add_mutually_exclusive_group()
+    console_output.add_argument(
+        "--jsonl",
+        action="store_true",
+        help="Stream one SDK result per line to stdout in completion order",
+    )
+    console_output.add_argument(
         "--stdout",
         action="store_true",
         help="Output results to standard output (JSON format)",
@@ -258,6 +264,7 @@ def main():
             _dotted=dotted_overrides,
         ) as glm_parser:
             total_files = len(image_paths)
+            jsonl_failed = False
 
             pbar = tqdm(
                 total=total_files,
@@ -288,6 +295,17 @@ def main():
                         else f"unit_{pbar.n + 1}"
                     )
                     pbar.update(1)
+
+                    if args.jsonl:
+                        # Write outside the per-file save handler so a broken pipe
+                        # or serialization failure cannot silently drop a result.
+                        record = result.to_dict()
+                        if args.json_only:
+                            record.pop("markdown_result", None)
+                        print(json.dumps(record, allow_nan=False), flush=True)
+                        if "error" in record:
+                            jsonl_failed = True
+                            continue
 
                     try:
                         if args.stdout:
@@ -331,6 +349,8 @@ def main():
                 stats_thread.join(timeout=2)
                 pbar.close()
 
+        if jsonl_failed:
+            sys.exit(1)
         logger.info("All done!")
 
     except KeyboardInterrupt:

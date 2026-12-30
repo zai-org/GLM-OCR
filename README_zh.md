@@ -222,6 +222,14 @@ glmocr parse examples/source/code.png --set pipeline.ocr_api.api_port 8080
 glmocr parse examples/source/ --set pipeline.layout.use_polygon true --set logging.level DEBUG
 ```
 
+批量处理时，可将每个已完成的输入按一行一个 JSON 对象传给下游程序。
+
+```bash
+glmocr parse examples/source/ --jsonl --no-save > results.jsonl
+```
+
+每行沿用 SDK 的 `to_dict()` 格式。输出顺序取决于完成时间，请用 `original_images` 对应源文件。整份 PDF 保留在同一条记录中。加上 `--json-only` 可省略 `markdown_result`。进度写入标准错误。带有 `error` 字段的结果会输出到流中并跳过文件保存。只要出现这类结果，命令在处理完后就会以状态码 1 退出。省略 `--no-save` 可同时保存成功的结果。
+
 #### Python API
 
 ```python
