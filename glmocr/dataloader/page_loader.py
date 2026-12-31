@@ -84,6 +84,7 @@ class PageLoader:
 
         # PDF-to-image parameters
         self.pdf_dpi = config.pdf_dpi
+        self.pdf_start_page = config.pdf_start_page
         self.pdf_max_pages = config.pdf_max_pages
         self.pdf_verbose = config.pdf_verbose
 
@@ -183,51 +184,46 @@ class PageLoader:
         else:
             yield self._load_image(source)
 
-    def _compute_end_page(self) -> Optional[int]:
-        """Parse pdf_max_pages into 0-based inclusive end page index, or None for last page."""
-        if self.pdf_max_pages is None:
-            return None
-        try:
-            mp = int(self.pdf_max_pages)
-            if mp > 0:
-                return mp - 1  # 0-based inclusive
-        except Exception:
-            pass
-        return None
+    def _pdf_page_range(self) -> Tuple[int, Optional[int]]:
+        """Convert the 1-based start and page count to inclusive renderer indices."""
+        start = self.pdf_start_page - 1
+        if self.pdf_max_pages is None or self.pdf_max_pages <= 0:
+            return start, None
+        return start, start + self.pdf_max_pages - 1
 
     def _iter_pdf(self, file_path: str):
         """Yield PDF pages one at a time (streaming)."""
-        end_page = self._compute_end_page()
+        start_page, end_page = self._pdf_page_range()
         for image in pdf_to_images_pil_iter(
             file_path,
             dpi=self.pdf_dpi,
             max_width_or_height=3500,
-            start_page_id=0,
+            start_page_id=start_page,
             end_page_id=end_page,
         ):
             yield image
 
     def _iter_pdf_bytes(self, data: bytes):
         """Yield PDF pages from raw bytes one at a time."""
-        end_page = self._compute_end_page()
+        start_page, end_page = self._pdf_page_range()
         for image in pdf_to_images_pil_iter(
             data,
             dpi=self.pdf_dpi,
             max_width_or_height=3500,
-            start_page_id=0,
+            start_page_id=start_page,
             end_page_id=end_page,
         ):
             yield image
 
     def _load_pdf_bytes(self, data: bytes) -> List[Image.Image]:
-        """Load all pages from PDF bytes."""
+        """Load selected pages from PDF bytes."""
         t0 = time.perf_counter()
-        end_page = self._compute_end_page()
+        start_page, end_page = self._pdf_page_range()
         pages = pdf_to_images_pil(
             data,
             dpi=self.pdf_dpi,
             max_width_or_height=3500,
-            start_page_id=0,
+            start_page_id=start_page,
             end_page_id=end_page,
         )
         profiler.log(
@@ -239,7 +235,7 @@ class PageLoader:
     def _load_source(self, source: Union[str, bytes]) -> List[Image.Image]:
         """Load a single source and return a list of pages.
 
-        PDFs return all pages; images return a single-page list.
+        PDFs return the selected pages. Images return a single-page list.
         """
         if isinstance(source, bytes):
             if source[:5] == b"%PDF-":
@@ -281,14 +277,14 @@ class PageLoader:
             raise RuntimeError(f"Error loading image '{source}': {e}")
 
     def _load_pdf(self, file_path: str) -> List[Image.Image]:
-        """Load all pages from a PDF file."""
+        """Load selected pages from a PDF file."""
         t0 = time.perf_counter()
-        end_page = self._compute_end_page()
+        start_page, end_page = self._pdf_page_range()
         pages = pdf_to_images_pil(
             file_path,
             dpi=self.pdf_dpi,
             max_width_or_height=3500,
-            start_page_id=0,
+            start_page_id=start_page,
             end_page_id=end_page,
         )
         profiler.log(

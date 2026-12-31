@@ -217,6 +217,10 @@ glmocr parse examples/source/code.png --layout-device cpu
 # 在指定 GPU 上运行版面检测
 glmocr parse examples/source/code.png --layout-device cuda:1
 
+# 自托管模式下只处理第 21 至 30 页。起始页从 1 开始，每份 PDF 分别限制处理页数。
+# 省略页数限制时将处理到末页。图片输入不受影响。
+glmocr parse report.pdf --mode selfhosted --set pipeline.page_loader.pdf_start_page 21 --set pipeline.page_loader.pdf_max_pages 10
+
 # 通过 --set 覆盖任意配置项（使用 dotted path，可多次使用）
 glmocr parse examples/source/code.png --set pipeline.ocr_api.api_port 8080
 glmocr parse examples/source/ --set pipeline.layout.use_polygon true --set logging.level DEBUG

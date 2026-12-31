@@ -164,6 +164,7 @@ class PageLoaderConfig(_BaseConfig):
     task_prompt_mapping: Optional[Dict[str, str]] = None
 
     pdf_dpi: int = 200
+    pdf_start_page: int = Field(default=1, ge=1)
     pdf_max_pages: Optional[int] = None
     pdf_verbose: bool = False
 

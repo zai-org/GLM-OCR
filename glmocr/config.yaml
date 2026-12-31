@@ -136,7 +136,8 @@ pipeline:
 
     # PDF processing
     pdf_dpi: 200
-    pdf_max_pages: null # null = no limit
+    pdf_start_page: 1 # First page to render in each PDF (1-based)
+    pdf_max_pages: null # Page count from pdf_start_page, null = no limit
     pdf_verbose: false
 
   # Result formatter: post-processing and output formatting

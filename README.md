@@ -219,6 +219,10 @@ glmocr parse examples/source/code.png --layout-device cpu
 # Run layout detection on a specific GPU
 glmocr parse examples/source/code.png --layout-device cuda:1
 
+# Self-hosted mode, pages 21 through 30. The start is 1-based and the limit is a count per PDF.
+# Omit the limit to process the remaining pages. Image inputs are unaffected.
+glmocr parse report.pdf --mode selfhosted --set pipeline.page_loader.pdf_start_page 21 --set pipeline.page_loader.pdf_max_pages 10
+
 # Override any config value via --set (dotted path, repeatable)
 glmocr parse examples/source/code.png --set pipeline.ocr_api.api_port 8080
 glmocr parse examples/source/ --set pipeline.layout.use_polygon true --set logging.level DEBUG
